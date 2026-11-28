@@ -1,6 +1,6 @@
 # Marketplace
 
-A Facebook-style Marketplace built with React 19, Next.js 16, Supabase (Postgres + Storage), Tailwind CSS and shadcn/ui.
+A Facebook-style Marketplace built with React 19, Next.js 16, Supabase (Postgres + Storage), Tailwind CSS, shadcn/ui and Stripe Connect.
 
 - **Create listing:** photo, title, description, price, category, seller email, location
 - **Browse:** grid of listings with category tabs (Facebook's category list)
@@ -28,3 +28,17 @@ A Facebook-style Marketplace built with React 19, Next.js 16, Supabase (Postgres
 The last three are only needed for the email bonus; messages are saved without them.
 
 3. `npm install` then `npm run dev`.
+
+## Payments (Stripe Connect, Test 4)
+
+- **Connect with Stripe** (`/connect`): a seller enters the email on their listings and completes Stripe's hosted onboarding. The connected account ID is saved in `stripe_accounts`.
+- **Buy Now**: only on listings whose seller has finished onboarding. Opens Stripe Checkout as a **direct charge** on the seller's connected account with a **10% application fee** (`PLATFORM_FEE_PERCENT`).
+- **Webhook** (`/api/stripe/webhook`, Connect endpoint): verifies the signature, handles `checkout.session.completed` (saves the order in `orders`, marks the listing Sold) and `account.updated` (keeps onboarding status in sync). Events from other accounts in the shared sandbox are ignored with a 200.
+- **Success page** (`/orders/success`): shows the payment, seller payout and fee, and waits for the webhook to confirm the order.
+
+Setup:
+
+1. Run `supabase/setup-payments.sql` after `setup.sql`.
+2. Add `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` and `STRIPE_SECRET_KEY`, and deploy.
+3. Register the webhook: run `node --env-file=.env.local scripts/create-webhook.mjs` with your production URL, or open `/setup/webhook` on the live site (asks for the Stripe secret key, then shows the signing secret once).
+4. Add the `whsec_...` value as `STRIPE_WEBHOOK_SECRET` and redeploy.

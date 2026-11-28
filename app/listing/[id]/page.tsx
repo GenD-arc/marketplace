@@ -9,12 +9,31 @@ import { categoryHref, categoryIcon } from "@/lib/categories";
 import { formatPrice, timeAgo, UUID_RE } from "@/lib/format";
 import { ListingImage } from "@/components/listing-card";
 import { MessageSellerForm } from "@/components/message-seller-form";
+import { BuyBox, SoldBadge } from "@/components/buy-box";
+import { adminClient } from "@/lib/supabase-admin";
+import { payableAccountFor } from "@/lib/stripe";
 import { Notice } from "@/components/notice";
 
 export const dynamic = "force-dynamic";
 
 type Params = Promise<{ id: string }>;
-type SearchParams = Promise<{ created?: string }>;
+type SearchParams = Promise<{ created?: string; canceled?: string; error?: string }>;
+
+const CHECKOUT_ERRORS: Record<string, string> = {
+  sold: "Sorry, this item was just sold.",
+  "not-payable": "This seller hasn’t finished setting up Stripe yet.",
+  config: "Payments aren’t set up on this site yet.",
+  stripe: "Stripe couldn’t start checkout. Try again in a moment.",
+};
+
+// Whether the seller has finished Stripe onboarding (checked server-side,
+// so the seller's email never reaches the browser).
+async function sellerCanBePaid(listingId: string) {
+  const db = adminClient();
+  if (!db || !process.env.STRIPE_SECRET_KEY) return false;
+  const { data } = await db.from("listings").select("seller_email").eq("id", listingId).maybeSingle();
+  return data ? Boolean(await payableAccountFor(db, data.seller_email)) : false;
+}
 
 const getListing = cache(async (id: string) => {
   if (!supabase || !UUID_RE.test(id)) return { listing: null, error: null };
@@ -31,7 +50,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function ListingPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const { id } = await params;
-  const { created } = await searchParams;
+  const { created, canceled, error: checkoutError } = await searchParams;
 
   if (!supabase) {
     return (
@@ -52,6 +71,8 @@ export default async function ListingPage({ params, searchParams }: { params: Pa
   if (!listing) notFound();
 
   const Icon = categoryIcon(listing.category);
+  const sold = listing.status === "sold";
+  const payable = !sold && (await sellerCanBePaid(listing.id));
 
   return (
     <div className="lg:flex lg:h-[calc(100vh-3.5rem)]">
@@ -82,13 +103,24 @@ export default async function ListingPage({ params, searchParams }: { params: Pa
           {created ? (
             <Notice tone="success" title="Your listing is published">
               It’s now on <Link href="/" className="font-semibold text-fb-link hover:underline">Marketplace</Link> for
-              everyone to see.
+              everyone to see.{" "}
+              {payable ? null : (
+                <>
+                  To let buyers pay you online,{" "}
+                  <Link href="/connect" className="font-semibold text-fb-link hover:underline">connect with Stripe</Link>.
+                </>
+              )}
             </Notice>
+          ) : null}
+          {canceled ? <Notice title="Checkout canceled">You weren’t charged.</Notice> : null}
+          {checkoutError ? (
+            <Notice title="Checkout didn’t start">{CHECKOUT_ERRORS[checkoutError] ?? CHECKOUT_ERRORS.stripe}</Notice>
           ) : null}
 
           <div>
+            {sold ? <SoldBadge className="mb-1.5" /> : null}
             <h1 className="text-[24px] font-bold leading-tight break-words">{listing.title}</h1>
-            <p className="mt-1 text-[17px]">{formatPrice(listing.price)}</p>
+            <p className={`mt-1 text-[17px] ${sold ? "text-ink-2 line-through" : ""}`}>{formatPrice(listing.price)}</p>
             <p className="mt-1 text-[13px] text-ink-2">
               Listed{" "}
               <time dateTime={listing.created_at} title={new Date(listing.created_at).toLocaleString("en-US")}>
@@ -97,6 +129,8 @@ export default async function ListingPage({ params, searchParams }: { params: Pa
               {listing.location ? ` in ${listing.location}` : ""}
             </p>
           </div>
+
+          <BuyBox listingId={listing.id} price={listing.price} sold={sold} payable={payable} />
 
           <hr className="border-divider" />
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MapPin, Plus } from "lucide-react";
+import { BadgeDollarSign, MapPin, Plus } from "lucide-react";
 import { supabase, SUPABASE_SETUP_MESSAGE } from "@/lib/supabase";
 import { CATEGORY_NAMES, categoryHref } from "@/lib/categories";
 import { LISTING_COLUMNS, type Listing } from "@/lib/types";
@@ -50,6 +50,12 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
               Create new listing
             </Link>
           </Button>
+          <Button asChild variant="secondary" className="w-full">
+            <Link href="/connect">
+              <BadgeDollarSign aria-hidden />
+              Get paid with Stripe
+            </Link>
+          </Button>
         </div>
         <hr className="mx-2 my-3 border-divider" />
         <h2 className="mb-1 px-2 text-[17px] font-semibold">Categories</h2>
@@ -60,6 +66,10 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
         <div className="space-y-3 lg:hidden">
           <SearchBox q={q} category={category} />
           <CategoryTabs active={category} q={q} />
+          <Link href="/connect" className="flex items-center gap-1.5 text-[15px] font-semibold text-fb-link">
+            <BadgeDollarSign className="size-4" aria-hidden />
+            Selling? Connect with Stripe to get paid
+          </Link>
         </div>
 
         <div className="mb-3 mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 lg:mt-0">
