@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CircleCheck, Loader } from "lucide-react";
 import { adminClient } from "@/lib/supabase-admin";
-import { stripe } from "@/lib/stripe";
+import { recordOrder, stripe } from "@/lib/stripe";
 import { formatPrice, UUID_RE } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/notice";
@@ -52,12 +52,25 @@ export default async function SuccessPage({ searchParams }: { searchParams: Sear
   if (session.metadata?.listing_id !== listing.id) return fail("This payment doesn’t match the listing.");
   if (session.payment_status !== "paid") return fail("This payment hasn’t gone through. You weren’t charged.");
 
-  // The webhook writes the order; until it arrives, keep checking.
-  const { data: order } = await db
-    .from("orders")
-    .select("id, amount_total, application_fee_amount, created_at")
-    .eq("stripe_session_id", session.id)
-    .maybeSingle();
+  // The webhook normally writes the order. As a backup (the shared sandbox
+  // may have no free webhook slots), confirm it here from the payment we
+  // just verified with Stripe. Both paths are idempotent on the session ID.
+  const findOrder = async () =>
+    (
+      await db
+        .from("orders")
+        .select("id, amount_total, application_fee_amount, created_at")
+        .eq("stripe_session_id", session.id)
+        .maybeSingle()
+    ).data;
+  let order = await findOrder();
+  if (!order) {
+    try {
+      if (await recordOrder(db, session, seller.account_id)) order = await findOrder();
+    } catch (err) {
+      console.error("Backup order confirmation failed:", err);
+    }
+  }
 
   const total = session.amount_total ?? 0;
   const fee = Number(session.metadata?.application_fee_amount ?? 0);

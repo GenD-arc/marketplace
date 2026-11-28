@@ -51,6 +51,14 @@ export async function registerWebhook(_prev: SetupState, form: FormData): Promis
     return { status: "created", url, secret: endpoint.secret ?? "" };
   } catch (err) {
     console.error("Registering webhook failed:", err);
-    return { status: "error", message: `Stripe said: ${err instanceof Error ? err.message : String(err)}` };
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/maximum of \d+ test webhook endpoints/i.test(msg)) {
+      return {
+        status: "error",
+        message:
+          "The shared Stripe sandbox is full (Stripe allows 16 webhook endpoints). Ask the organizers to free a slot, then try again. Orders are still confirmed on the success page in the meantime.",
+      };
+    }
+    return { status: "error", message: `Stripe said: ${msg}` };
   }
 }
